@@ -14,3 +14,7 @@ stonecutter parameters {
         replace("com/mojang/blaze3d/vulkan", "com/mojang/renderpearl/backend/vulkan")
     }
 }
+
+stonecutter tasks {
+    order("publishModrinth")
+}

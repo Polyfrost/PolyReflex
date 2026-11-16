@@ -1,12 +1,15 @@
 import dev.kikugie.loomx.LoomCompatDependencyExtension
+import dev.kikugie.loomx.LoomCompatProjectExtension
 
 plugins {
     id("dev.kikugie.loom-back-compat")
+    id("me.modmuss50.mod-publish-plugin") version "2.2.0"
 }
 
 val minecraft = sc.current.version
 
-version = "0.2.0+$minecraft"
+val modVersion = "0.2.1"
+version = "$modVersion+$minecraft"
 base.archivesName = "polyreflex"
 
 repositories {
@@ -35,4 +38,21 @@ tasks.processResources {
     )
     inputs.properties(props)
     filesMatching("fabric.mod.json") { expand(props) }
+}
+
+publishMods {
+    file = extensions.getByType<LoomCompatProjectExtension>().modJar.flatMap { it.archiveFile }
+    displayName = "PolyReflex $modVersion"
+    version = modVersion
+    changelog = rootProject.file("CHANGELOG.md").readText().substringAfter("## $modVersion\n").substringBefore("\n## ").trim()
+    type = STABLE
+    modLoaders.add("fabric")
+    dryRun = providers.gradleProperty("publish.modrinth.token").orNull == null
+
+    modrinth {
+        projectId = "XAsoD2HO"
+        accessToken = providers.gradleProperty("publish.modrinth.token")
+        minecraftVersions.add(minecraft)
+        if (sc.current.parsed < "26.2") requires("polydium")
+    }
 }
