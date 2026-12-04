@@ -23,10 +23,23 @@ import com.mojang.renderpearl.backend.vulkan.VulkanQueue;
 public class VulkanQueueSubmissionMixin {
     @WrapOperation(
         method = "close",
+        //? if >=26.2 {
         at = @At(
             value = "INVOKE",
             target = "Lorg/lwjgl/vulkan/KHRSynchronization2;vkQueueSubmit2KHR(Lorg/lwjgl/vulkan/VkQueue;Lorg/lwjgl/vulkan/VkSubmitInfo2$Buffer;J)I"
         )
+        //?} else {
+        /*at = {
+            @At(
+                value = "INVOKE",
+                target = "Lorg/lwjgl/vulkan/KHRSynchronization2;vkQueueSubmit2KHR(Lorg/lwjgl/vulkan/VkQueue;Lorg/lwjgl/vulkan/VkSubmitInfo2$Buffer;J)I"
+            ),
+            @At(
+                value = "INVOKE",
+                target = "Lorg/polyfrost/polydium/client/perf/VulkanSync;queueSubmit(Lorg/lwjgl/vulkan/VkQueue;Lorg/lwjgl/vulkan/VkSubmitInfo2$Buffer;J)I"
+            )
+        }
+        *///?}
     )
     private int polyreflex$submit(final VkQueue queue, final VkSubmitInfo2.Buffer submits, final long fence, final Operation<Integer> original) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
