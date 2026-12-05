@@ -1,5 +1,6 @@
 import dev.kikugie.loomx.LoomCompatDependencyExtension
 import dev.kikugie.loomx.LoomCompatProjectExtension
+import groovy.json.JsonOutput
 
 plugins {
     id("dev.kikugie.loom-back-compat")
@@ -31,13 +32,23 @@ java {
 }
 
 tasks.processResources {
+    val deps = buildMap {
+        put("fabricloader", ">=0.19")
+        if (sc.current.parsed < "26.2") {
+            put("polydium", "*")
+        }
+    }
     val props = mapOf(
         "version" to version,
         "minecraft" to minecraft,
-        "polydium" to if (sc.current.parsed < "26.2") ",\n    \"polydium\": \"*\"" else "",
+        "deps" to JsonOutput.toJson(deps),
     )
     inputs.properties(props)
-    filesMatching("fabric.mod.json") { expand(props) }
+    filesMatching("fabric.mod.json") {
+        // the source quotes `${deps}` to stay valid JSON, since Loom parses it unexpanded
+        filter { line -> line.replace("\"\${deps}\"", "\${deps}") }
+        expand(props)
+    }
 }
 
 publishMods {
