@@ -1,2 +1,2 @@
-## 0.2.1
-- Add 1.21.11 and 26.1.2 support (requires Polydium)
+## Unreleased changes
+- Marked as incompatible with the Reflex Anti-Lag mod, since it has overlapping functionality
