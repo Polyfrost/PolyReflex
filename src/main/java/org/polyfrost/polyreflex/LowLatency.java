@@ -8,6 +8,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.locks.LockSupport;
+import net.fabricmc.loader.api.FabricLoader;
 import org.lwjgl.PointerBuffer;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.GOOGLEDisplayTiming;
@@ -35,6 +36,7 @@ import org.lwjgl.vulkan.VkSemaphoreWaitInfo;
 import org.lwjgl.vulkan.VkSubmitInfo2;
 import org.lwjgl.vulkan.VkSurfaceCapabilitiesKHR;
 import org.lwjgl.vulkan.VkSwapchainCreateInfoKHR;
+import org.polyfrost.polydium.api.PolydiumFramerate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -44,7 +46,7 @@ public final class LowLatency {
     private static final boolean BOOST = Boolean.getBoolean("polyreflex.boost");
     private static final boolean DEBUG = Boolean.getBoolean("polyreflex.debug");
     private static final String PRESENT_ID_EXTENSION = "VK_KHR_present_id";
-    private static final int UNLIMITED_FPS = unlimitedFps();
+    private static final int UNLIMITED_FPS = FabricLoader.getInstance().isModLoaded("polydium") ? PolydiumFramerate.unlimitedCutoff() : 260;
 
     private static boolean nvLowLatency;
     private static boolean amdAntiLag;
@@ -80,14 +82,6 @@ public final class LowLatency {
     private LowLatency() {
     }
 
-    private static int unlimitedFps() {
-        try {
-            return Class.forName("org.polyfrost.polydium.client.PolydiumConstants").getField("UNLIMITED_FRAMERATE_CUTOFF").getInt(null);
-        } catch (ReflectiveOperationException e) {
-            return 260;
-        }
-    }
-
     private static long frame() {
         return Thread.currentThread() == presentThread ? handedFrameId : frameId;
     }
@@ -104,11 +98,10 @@ public final class LowLatency {
         return (reflex() || antiLag()) && fpsLimit == 0;
     }
 
-    public static void addDeviceExtensions(final VkPhysicalDevice physicalDevice, final VkDeviceCreateInfo info) {
+    public static void addDeviceExtensions(final VkPhysicalDevice physicalDevice, final VkDeviceCreateInfo info, final MemoryStack stack) {
         if (!ENABLED) {
             return;
         }
-        MemoryStack stack = MemoryStack.stackGet();
         Set<String> supported = new HashSet<>();
         IntBuffer count = stack.callocInt(1);
         VK12.vkEnumerateDeviceExtensionProperties(physicalDevice, (ByteBuffer) null, count, null);
