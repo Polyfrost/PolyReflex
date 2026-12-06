@@ -3,14 +3,14 @@
   "package": "org.polyfrost.polyreflex.mixin",
   "compatibilityLevel": "JAVA_21",
   "client": [
-    "FramePathMixin",
-    "MinecraftMixin",
-    "PresentThreadMixin",
     //? if < 26.1
     //"RenderSystemMixin",
+    //? if >= 26.2 {
     "VulkanBackendMixin",
     "VulkanGpuSurfaceMixin",
-    "VulkanQueueSubmissionMixin"
+    "VulkanQueueSubmissionMixin",
+    //?}
+    "MinecraftMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -13,8 +13,18 @@ val modVersion = "0.2.2"
 version = "$modVersion+$minecraft"
 base.archivesName = "polyreflex"
 
+// opt-in for testing unreleased Polydium builds from its publishToMavenLocal, e.g. -Pdeps.polydium_local=1.4.33
+val polydiumLocal = findProperty("deps.polydium_local")
+
 repositories {
     maven("https://maven.fabricmc.net/")
+    exclusiveContent {
+        forRepository { maven("https://api.modrinth.com/maven") }
+        filter { includeGroup("maven.modrinth") }
+    }
+    if (polydiumLocal != null) {
+        mavenLocal { content { includeGroup("org.polyfrost") } }
+    }
     mavenCentral()
 }
 
@@ -22,6 +32,10 @@ dependencies {
     minecraft("com.mojang:minecraft:$minecraft")
     dependencies.extensions.getByType<LoomCompatDependencyExtension>().applyMojangMappings()
     modImplementation("net.fabricmc:fabric-loader:0.19.3")
+    modCompileOnly(
+        if (polydiumLocal != null) "org.polyfrost:polydium:$polydiumLocal+${findProperty("deps.polydium_mc") ?: minecraft}"
+        else "maven.modrinth:polydium:${property("deps.polydium")}"
+    )
     if (sc.current.parsed < "26.2") {
         compileOnly("org.lwjgl:lwjgl-vulkan:${if (sc.current.parsed >= "26.1") "3.4.1" else "3.3.3"}") { isTransitive = false }
     }
@@ -35,18 +49,26 @@ tasks.processResources {
     val deps = buildMap {
         put("fabricloader", ">=0.19")
         if (sc.current.parsed < "26.2") {
-            put("polydium", "*")
+            put("polydium", ">=1.4.33")
+        }
+    }
+    val breaks = buildMap {
+        put("reflex", "*")
+        // older Polydium presents from its own thread without the hooks
+        if (sc.current.parsed >= "26.2") {
+            put("polydium", "<1.4.33")
         }
     }
     val props = mapOf(
         "version" to version,
         "minecraft" to minecraft,
         "deps" to JsonOutput.toJson(deps),
+        "breaks" to JsonOutput.toJson(breaks),
     )
     inputs.properties(props)
     filesMatching("fabric.mod.json") {
-        // the source quotes `${deps}` to stay valid JSON, since Loom parses it unexpanded
-        filter { line -> line.replace("\"\${deps}\"", "\${deps}") }
+        // the source quotes `${deps}` and `${breaks}` to stay valid JSON, since Loom parses it unexpanded
+        filter { line -> line.replace("\"\${deps}\"", "\${deps}").replace("\"\${breaks}\"", "\${breaks}") }
         expand(props)
     }
 }
