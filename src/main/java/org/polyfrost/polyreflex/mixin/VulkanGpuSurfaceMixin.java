@@ -59,9 +59,7 @@ public class VulkanGpuSurfaceMixin {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             boolean reflexFrame = LowLatency.beforePresent(queue, presentInfo, stack);
             int result = original.call(queue, presentInfo);
-            if (reflexFrame) {
-                LowLatency.afterPresent(stack);
-            }
+            LowLatency.afterPresent(queue, reflexFrame, stack);
             return result;
         }
     }
