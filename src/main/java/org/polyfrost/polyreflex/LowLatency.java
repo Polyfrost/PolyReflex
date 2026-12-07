@@ -33,8 +33,10 @@ import org.lwjgl.vulkan.VkRefreshCycleDurationGOOGLE;
 import org.lwjgl.vulkan.VkSemaphoreCreateInfo;
 import org.lwjgl.vulkan.VkSemaphoreTypeCreateInfo;
 import org.lwjgl.vulkan.VkSemaphoreWaitInfo;
+import org.lwjgl.vulkan.VkSubmitInfo;
 import org.lwjgl.vulkan.VkSubmitInfo2;
 import org.lwjgl.vulkan.VkSurfaceCapabilitiesKHR;
+import org.lwjgl.vulkan.VkTimelineSemaphoreSubmitInfo;
 import org.lwjgl.vulkan.VkSwapchainCreateInfoKHR;
 import org.polyfrost.polydium.api.PolydiumFramerate;
 import org.slf4j.Logger;
@@ -52,9 +54,11 @@ public final class LowLatency {
     private static boolean amdAntiLag;
     private static VkDevice device;
     private static long swapchain;
-    private static VkQueue queue;
     private static long sleepSemaphore;
     private static long sleepCount;
+    private static long gpuDoneSemaphore;
+    private static volatile long gpuDoneSignaled;
+    private static long gpuDoneWaited;
     private static volatile long frameId;
     private static volatile Thread presentThread;
     private static long handedFrameId;
@@ -187,6 +191,11 @@ public final class LowLatency {
 
     public static void afterSwapchainCreate(final VkDevice vkDevice, final long newSwapchain, final MemoryStack stack) {
         boolean first = device == null;
+        if (gpuSync() && !vkDevice.getCapabilities().VK_KHR_present_wait && (gpuDoneSemaphore == 0L || vkDevice != device)) {
+            VkSemaphoreTypeCreateInfo type = VkSemaphoreTypeCreateInfo.calloc(stack).sType$Default().semaphoreType(VK12.VK_SEMAPHORE_TYPE_TIMELINE);
+            LongBuffer out = stack.callocLong(1);
+            gpuDoneSemaphore = VK12.vkCreateSemaphore(vkDevice, VkSemaphoreCreateInfo.calloc(stack).sType$Default().pNext(type.address()), null, out) == VK12.VK_SUCCESS ? out.get(0) : 0L;
+        }
         device = vkDevice;
         swapchain = newSwapchain;
         if (nvLowLatency) {
@@ -258,8 +267,13 @@ public final class LowLatency {
                         }
                     } else if (capabilities.VK_KHR_present_wait) {
                         KHRPresentWait.vkWaitForPresentKHR(device, swapchain, frameId, 100_000_000L);
-                    } else {
-                        VK12.vkQueueWaitIdle(queue);
+                    } else if (gpuDoneSemaphore != 0L) {
+                        VK12.vkWaitSemaphores(
+                            device,
+                            VkSemaphoreWaitInfo.calloc(stack).sType$Default().semaphoreCount(1).pSemaphores(stack.longs(gpuDoneSemaphore)).pValues(stack.longs(gpuDoneWaited)),
+                            100_000_000L
+                        );
+                        gpuDoneWaited = gpuDoneSignaled;
                     }
                 }
                 if (DEBUG && capabilities.VK_GOOGLE_display_timing) {
@@ -296,7 +310,6 @@ public final class LowLatency {
     }
 
     public static boolean beforePresent(final VkQueue presentQueue, final VkPresentInfoKHR presentInfo, final MemoryStack stack) {
-        queue = presentQueue;
         long frameId = frame();
         if (frameId == presentedFrameId) {
             return false;
@@ -317,6 +330,7 @@ public final class LowLatency {
         } else if (gpuSync()) {
             presentedFrameId = frameId;
             presentPending = true;
+            signalGpuDone(presentQueue, frameId, stack);
             if (device.getCapabilities().VK_KHR_present_id) {
                 presentInfo.pNext(
                     VkPresentIdKHR.calloc(stack).sType$Default().swapchainCount(1).pPresentIds(stack.longs(frameId)).pNext(presentInfo.pNext()).address()
@@ -338,6 +352,17 @@ public final class LowLatency {
 
     public static void afterPresent(final MemoryStack stack) {
         marker(stack, VendorVk.MARKER_PRESENT_END);
+    }
+
+    private static void signalGpuDone(final VkQueue presentQueue, final long value, final MemoryStack stack) {
+        if (gpuDoneSemaphore == 0L) {
+            return;
+        }
+        VkTimelineSemaphoreSubmitInfo timeline = VkTimelineSemaphoreSubmitInfo.calloc(stack).sType$Default().signalSemaphoreValueCount(1).pSignalSemaphoreValues(stack.longs(value));
+        VkSubmitInfo submit = VkSubmitInfo.calloc(stack).sType$Default().pNext(timeline.address()).pSignalSemaphores(stack.longs(gpuDoneSemaphore));
+        if (VK12.vkQueueSubmit(presentQueue, submit, 0L) == VK12.VK_SUCCESS) {
+            gpuDoneSignaled = value;
+        }
     }
 
     private static void waitUntilOnScreen(final MemoryStack stack, final long frame) {
