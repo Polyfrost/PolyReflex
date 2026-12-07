@@ -55,14 +55,13 @@ public final class LowLatency {
     private static long sleepSemaphore;
     private static long sleepCount;
     private static long gpuDoneSemaphore;
-    private static volatile long gpuDoneValue;
     private static volatile long frameId;
     private static volatile Thread presentThread;
     private static long handedFrameId;
     private static long presentedFrameId;
     private static int fpsLimit;
-    private static volatile boolean presentPending;
-    private static boolean gpuSyncPresent;
+    private static volatile long queuedFrameId;
+    private static long lastQueuedFrameId;
     private static final long[] INPUT_TIMES = new long[64];
     private static long onScreenFrameId;
     private static int ungatedFrames;
@@ -90,6 +89,7 @@ public final class LowLatency {
 
     public static void frameHandedOff() {
         handedFrameId = frameId;
+        queuedFrameId = frameId;
     }
 
     public static void onPresentThread() {
@@ -189,7 +189,6 @@ public final class LowLatency {
             LongBuffer out = stack.callocLong(1);
             if (VK12.vkCreateSemaphore(vkDevice, VkSemaphoreCreateInfo.calloc(stack).sType$Default().pNext(type.address()), null, out) == VK12.VK_SUCCESS) {
                 gpuDoneSemaphore = out.get(0);
-                gpuDoneValue = 0L;
             } else {
                 gpuDoneSemaphore = 0L;
             }
@@ -219,7 +218,7 @@ public final class LowLatency {
 
     public static void swapchainDestroyed() {
         swapchain = 0L;
-        presentPending = false;
+        queuedFrameId = 0L;
         onScreenFrameId = frameId;
         refreshNs = 0L;
     }
@@ -257,19 +256,19 @@ public final class LowLatency {
                 antiLagUpdate(stack, VendorVk.ANTI_LAG_STAGE_INPUT);
             } else if (device != null && swapchain != 0L && gpuSync()) {
                 VKCapabilitiesDevice capabilities = device.getCapabilities();
-                if (presentPending) {
-                    presentPending = false;
+                if (frameId != 0L && queuedFrameId == frameId) {
                     if (vsync) {
                         if (capabilities.VK_GOOGLE_display_timing) {
                             waitUntilOnScreen(stack, frameId - queuedFrames);
                         }
-                    } else if (gpuDoneValue > 1L) {
+                    } else if (gpuDoneSemaphore != 0L) {
                         VK12.vkWaitSemaphores(
                             device,
-                            VkSemaphoreWaitInfo.calloc(stack).sType$Default().semaphoreCount(1).pSemaphores(stack.longs(gpuDoneSemaphore)).pValues(stack.longs(gpuDoneValue - 1L)),
+                            VkSemaphoreWaitInfo.calloc(stack).sType$Default().semaphoreCount(1).pSemaphores(stack.longs(gpuDoneSemaphore)).pValues(stack.longs(lastQueuedFrameId)),
                             100_000_000L
                         );
                     }
+                    lastQueuedFrameId = frameId;
                 }
                 if (DEBUG && capabilities.VK_GOOGLE_display_timing) {
                     readPresentTimings(stack);
@@ -324,8 +323,10 @@ public final class LowLatency {
             antiLagUpdate(stack, VendorVk.ANTI_LAG_STAGE_PRESENT);
         } else if (gpuSync()) {
             presentedFrameId = frameId;
-            presentPending = true;
-            gpuSyncPresent = true;
+            signalGpuDone(presentQueue, frameId, stack);
+            if (Thread.currentThread() != presentThread) {
+                queuedFrameId = frameId;
+            }
             if (device.getCapabilities().VK_KHR_present_id) {
                 presentInfo.pNext(
                     VkPresentIdKHR.calloc(stack).sType$Default().swapchainCount(1).pPresentIds(stack.longs(frameId)).pNext(presentInfo.pNext()).address()
@@ -345,27 +346,20 @@ public final class LowLatency {
         return false;
     }
 
-    public static void afterPresent(final VkQueue presentQueue, final boolean reflexFrame, final MemoryStack stack) {
-        if (reflexFrame) {
-            marker(stack, VendorVk.MARKER_PRESENT_END);
-        } else if (gpuSyncPresent) {
-            gpuSyncPresent = false;
-            signalGpuDone(presentQueue, stack);
-        }
+    public static void afterPresent(final MemoryStack stack) {
+        marker(stack, VendorVk.MARKER_PRESENT_END);
     }
 
-    private static void signalGpuDone(final VkQueue presentQueue, final MemoryStack stack) {
+    private static void signalGpuDone(final VkQueue presentQueue, final long value, final MemoryStack stack) {
         if (gpuDoneSemaphore == 0L) {
             return;
         }
         VkTimelineSemaphoreSubmitInfo timeline = VkTimelineSemaphoreSubmitInfo.calloc(stack)
             .sType$Default()
             .signalSemaphoreValueCount(1)
-            .pSignalSemaphoreValues(stack.longs(gpuDoneValue + 1L));
+            .pSignalSemaphoreValues(stack.longs(value));
         VkSubmitInfo submit = VkSubmitInfo.calloc(stack).sType$Default().pNext(timeline.address()).pSignalSemaphores(stack.longs(gpuDoneSemaphore));
-        if (VK12.vkQueueSubmit(presentQueue, submit, 0L) == VK12.VK_SUCCESS) {
-            gpuDoneValue++;
-        }
+        VK12.vkQueueSubmit(presentQueue, submit, 0L);
     }
 
     private static void waitUntilOnScreen(final MemoryStack stack, final long frame) {

@@ -46,7 +46,9 @@ public final class PolydiumHooks implements PolydiumVulkanHooks {
 
     @Override
     public void afterPresent(final VkQueue queue, final VkPresentInfoKHR info, final int result, final MemoryStack stack) {
-        LowLatency.afterPresent(queue, this.reflexPresent, stack);
+        if (this.reflexPresent) {
+            LowLatency.afterPresent(stack);
+        }
     }
 
     @Override
