@@ -191,10 +191,18 @@ public final class LowLatency {
 
     public static void afterSwapchainCreate(final VkDevice vkDevice, final long newSwapchain, final MemoryStack stack) {
         boolean first = device == null;
-        if (gpuSync() && !vkDevice.getCapabilities().VK_KHR_present_wait && (gpuDoneSemaphore == 0L || vkDevice != device)) {
+        if (vkDevice != device) {
+            gpuDoneSemaphore = 0L;
+        }
+        if (gpuSync() && !vkDevice.getCapabilities().VK_KHR_present_wait && gpuDoneSemaphore == 0L) {
             VkSemaphoreTypeCreateInfo type = VkSemaphoreTypeCreateInfo.calloc(stack).sType$Default().semaphoreType(VK12.VK_SEMAPHORE_TYPE_TIMELINE);
             LongBuffer out = stack.callocLong(1);
-            gpuDoneSemaphore = VK12.vkCreateSemaphore(vkDevice, VkSemaphoreCreateInfo.calloc(stack).sType$Default().pNext(type.address()), null, out) == VK12.VK_SUCCESS ? out.get(0) : 0L;
+            int result = VK12.vkCreateSemaphore(vkDevice, VkSemaphoreCreateInfo.calloc(stack).sType$Default().pNext(type.address()), null, out);
+            if (result == VK12.VK_SUCCESS) {
+                gpuDoneSemaphore = out.get(0);
+            } else {
+                LOGGER.warn("Software fallback pacing disabled: vkCreateSemaphore failed ({})", result);
+            }
         }
         device = vkDevice;
         swapchain = newSwapchain;
@@ -214,7 +222,7 @@ public final class LowLatency {
         if (first) {
             LOGGER.info(
                 "Latency mode: {}",
-                reflex() ? "NVIDIA Reflex (VK_NV_low_latency2" + (BOOST ? ", boost)" : ")") : antiLag() ? "AMD Anti-Lag 2 (VK_AMD_anti_lag)" : gpuSync() ? "software fallback (" + (vkDevice.getCapabilities().VK_KHR_present_wait ? "VK_KHR_present_wait" : "vkQueueWaitIdle") + (vkDevice.getCapabilities().VK_GOOGLE_display_timing ? ", VK_GOOGLE_display_timing)" : ")") : "off"
+                reflex() ? "NVIDIA Reflex (VK_NV_low_latency2" + (BOOST ? ", boost)" : ")") : antiLag() ? "AMD Anti-Lag 2 (VK_AMD_anti_lag)" : gpuSync() ? "software fallback (" + (vkDevice.getCapabilities().VK_KHR_present_wait ? "VK_KHR_present_wait" : "timeline semaphore") + (vkDevice.getCapabilities().VK_GOOGLE_display_timing ? ", VK_GOOGLE_display_timing)" : ")") : "off"
             );
         }
     }
