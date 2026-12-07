@@ -12,6 +12,7 @@ import net.fabricmc.loader.api.FabricLoader;
 import org.lwjgl.PointerBuffer;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.GOOGLEDisplayTiming;
+import org.lwjgl.vulkan.KHRPresentWait;
 import org.lwjgl.vulkan.KHRSurface;
 import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VKCapabilitiesDevice;
@@ -22,6 +23,7 @@ import org.lwjgl.vulkan.VkPastPresentationTimingGOOGLE;
 import org.lwjgl.vulkan.VkPhysicalDevice;
 import org.lwjgl.vulkan.VkPhysicalDeviceFeatures2;
 import org.lwjgl.vulkan.VkPhysicalDevicePresentIdFeaturesKHR;
+import org.lwjgl.vulkan.VkPhysicalDevicePresentWaitFeaturesKHR;
 import org.lwjgl.vulkan.VkPresentIdKHR;
 import org.lwjgl.vulkan.VkPresentInfoKHR;
 import org.lwjgl.vulkan.VkPresentTimeGOOGLE;
@@ -31,9 +33,7 @@ import org.lwjgl.vulkan.VkRefreshCycleDurationGOOGLE;
 import org.lwjgl.vulkan.VkSemaphoreCreateInfo;
 import org.lwjgl.vulkan.VkSemaphoreTypeCreateInfo;
 import org.lwjgl.vulkan.VkSemaphoreWaitInfo;
-import org.lwjgl.vulkan.VkSubmitInfo;
 import org.lwjgl.vulkan.VkSubmitInfo2;
-import org.lwjgl.vulkan.VkTimelineSemaphoreSubmitInfo;
 import org.lwjgl.vulkan.VkSurfaceCapabilitiesKHR;
 import org.lwjgl.vulkan.VkSwapchainCreateInfoKHR;
 import org.polyfrost.polydium.api.PolydiumFramerate;
@@ -52,16 +52,15 @@ public final class LowLatency {
     private static boolean amdAntiLag;
     private static VkDevice device;
     private static long swapchain;
+    private static VkQueue queue;
     private static long sleepSemaphore;
     private static long sleepCount;
-    private static long gpuDoneSemaphore;
     private static volatile long frameId;
     private static volatile Thread presentThread;
     private static long handedFrameId;
     private static long presentedFrameId;
     private static int fpsLimit;
-    private static volatile long queuedFrameId;
-    private static long lastQueuedFrameId;
+    private static boolean presentPending;
     private static final long[] INPUT_TIMES = new long[64];
     private static long onScreenFrameId;
     private static int ungatedFrames;
@@ -89,7 +88,6 @@ public final class LowLatency {
 
     public static void frameHandedOff() {
         handedFrameId = frameId;
-        queuedFrameId = frameId;
     }
 
     public static void onPresentThread() {
@@ -97,7 +95,7 @@ public final class LowLatency {
     }
 
     public static boolean allowsDeferredAcquire() {
-        return !(reflex() || antiLag()) || fpsLimit == 0;
+        return (reflex() || antiLag()) && fpsLimit == 0;
     }
 
     public static void addDeviceExtensions(final VkPhysicalDevice physicalDevice, final VkDeviceCreateInfo info, final MemoryStack stack) {
@@ -114,7 +112,8 @@ public final class LowLatency {
             }
         }
 
-        VkPhysicalDevicePresentIdFeaturesKHR presentId = VkPhysicalDevicePresentIdFeaturesKHR.calloc(stack).sType$Default();
+        VkPhysicalDevicePresentWaitFeaturesKHR presentWait = VkPhysicalDevicePresentWaitFeaturesKHR.calloc(stack).sType$Default();
+        VkPhysicalDevicePresentIdFeaturesKHR presentId = VkPhysicalDevicePresentIdFeaturesKHR.calloc(stack).sType$Default().pNext(presentWait.address());
         long antiLag = VendorVk.antiLagFeatures(stack, presentId.address());
         VK12.vkGetPhysicalDeviceFeatures2(
             physicalDevice, VkPhysicalDeviceFeatures2.calloc(stack).sType$Default().pNext(supported.contains(VendorVk.AMD_ANTI_LAG) ? antiLag : presentId.address())
@@ -134,6 +133,10 @@ public final class LowLatency {
         if (supported.contains(PRESENT_ID_EXTENSION) && presentId.presentId()) {
             added.add(PRESENT_ID_EXTENSION);
             info.pNext(presentId.pNext(info.pNext()).address());
+            if (!vendor && supported.contains(KHRPresentWait.VK_KHR_PRESENT_WAIT_EXTENSION_NAME) && presentWait.presentWait()) {
+                added.add(KHRPresentWait.VK_KHR_PRESENT_WAIT_EXTENSION_NAME);
+                info.pNext(presentWait.pNext(info.pNext()).address());
+            }
         }
         if (!vendor && supported.contains(GOOGLEDisplayTiming.VK_GOOGLE_DISPLAY_TIMING_EXTENSION_NAME)) {
             added.add(GOOGLEDisplayTiming.VK_GOOGLE_DISPLAY_TIMING_EXTENSION_NAME);
@@ -174,7 +177,7 @@ public final class LowLatency {
             info.pNext(VendorVk.swapchainLatencyCreateInfo(stack, info.pNext()));
         }
         vsync = info.presentMode() == KHRSurface.VK_PRESENT_MODE_FIFO_KHR || info.presentMode() == KHRSurface.VK_PRESENT_MODE_FIFO_RELAXED_KHR;
-        if (vsync && gpuSync() && vkDevice.getCapabilities().VK_GOOGLE_display_timing) {
+        if (vsync && gpuSync()) {
             VkSurfaceCapabilitiesKHR capabilities = VkSurfaceCapabilitiesKHR.calloc(stack);
             if (KHRSurface.vkGetPhysicalDeviceSurfaceCapabilitiesKHR(vkDevice.getPhysicalDevice(), info.surface(), capabilities) == VK12.VK_SUCCESS) {
                 info.minImageCount(capabilities.minImageCount());
@@ -184,15 +187,6 @@ public final class LowLatency {
 
     public static void afterSwapchainCreate(final VkDevice vkDevice, final long newSwapchain, final MemoryStack stack) {
         boolean first = device == null;
-        if (gpuSync() && (gpuDoneSemaphore == 0L || vkDevice != device)) {
-            VkSemaphoreTypeCreateInfo type = VkSemaphoreTypeCreateInfo.calloc(stack).sType$Default().semaphoreType(VK12.VK_SEMAPHORE_TYPE_TIMELINE);
-            LongBuffer out = stack.callocLong(1);
-            if (VK12.vkCreateSemaphore(vkDevice, VkSemaphoreCreateInfo.calloc(stack).sType$Default().pNext(type.address()), null, out) == VK12.VK_SUCCESS) {
-                gpuDoneSemaphore = out.get(0);
-            } else {
-                gpuDoneSemaphore = 0L;
-            }
-        }
         device = vkDevice;
         swapchain = newSwapchain;
         if (nvLowLatency) {
@@ -211,14 +205,14 @@ public final class LowLatency {
         if (first) {
             LOGGER.info(
                 "Latency mode: {}",
-                reflex() ? "NVIDIA Reflex (VK_NV_low_latency2" + (BOOST ? ", boost)" : ")") : antiLag() ? "AMD Anti-Lag 2 (VK_AMD_anti_lag)" : gpuSync() ? "software fallback" + (vkDevice.getCapabilities().VK_GOOGLE_display_timing ? " (VK_GOOGLE_display_timing)" : "") : "off"
+                reflex() ? "NVIDIA Reflex (VK_NV_low_latency2" + (BOOST ? ", boost)" : ")") : antiLag() ? "AMD Anti-Lag 2 (VK_AMD_anti_lag)" : gpuSync() ? "software fallback (" + (vkDevice.getCapabilities().VK_KHR_present_wait ? "VK_KHR_present_wait" : "vkQueueWaitIdle") + (vkDevice.getCapabilities().VK_GOOGLE_display_timing ? ", VK_GOOGLE_display_timing)" : ")") : "off"
             );
         }
     }
 
     public static void swapchainDestroyed() {
         swapchain = 0L;
-        queuedFrameId = 0L;
+        presentPending = false;
         onScreenFrameId = frameId;
         refreshNs = 0L;
     }
@@ -256,19 +250,17 @@ public final class LowLatency {
                 antiLagUpdate(stack, VendorVk.ANTI_LAG_STAGE_INPUT);
             } else if (device != null && swapchain != 0L && gpuSync()) {
                 VKCapabilitiesDevice capabilities = device.getCapabilities();
-                if (frameId != 0L && queuedFrameId == frameId) {
+                if (presentPending) {
+                    presentPending = false;
                     if (vsync) {
                         if (capabilities.VK_GOOGLE_display_timing) {
                             waitUntilOnScreen(stack, frameId - queuedFrames);
                         }
-                    } else if (gpuDoneSemaphore != 0L) {
-                        VK12.vkWaitSemaphores(
-                            device,
-                            VkSemaphoreWaitInfo.calloc(stack).sType$Default().semaphoreCount(1).pSemaphores(stack.longs(gpuDoneSemaphore)).pValues(stack.longs(lastQueuedFrameId)),
-                            100_000_000L
-                        );
+                    } else if (capabilities.VK_KHR_present_wait) {
+                        KHRPresentWait.vkWaitForPresentKHR(device, swapchain, frameId, 100_000_000L);
+                    } else {
+                        VK12.vkQueueWaitIdle(queue);
                     }
-                    lastQueuedFrameId = frameId;
                 }
                 if (DEBUG && capabilities.VK_GOOGLE_display_timing) {
                     readPresentTimings(stack);
@@ -304,6 +296,7 @@ public final class LowLatency {
     }
 
     public static boolean beforePresent(final VkQueue presentQueue, final VkPresentInfoKHR presentInfo, final MemoryStack stack) {
+        queue = presentQueue;
         long frameId = frame();
         if (frameId == presentedFrameId) {
             return false;
@@ -323,10 +316,7 @@ public final class LowLatency {
             antiLagUpdate(stack, VendorVk.ANTI_LAG_STAGE_PRESENT);
         } else if (gpuSync()) {
             presentedFrameId = frameId;
-            signalGpuDone(presentQueue, frameId, stack);
-            if (Thread.currentThread() != presentThread) {
-                queuedFrameId = frameId;
-            }
+            presentPending = true;
             if (device.getCapabilities().VK_KHR_present_id) {
                 presentInfo.pNext(
                     VkPresentIdKHR.calloc(stack).sType$Default().swapchainCount(1).pPresentIds(stack.longs(frameId)).pNext(presentInfo.pNext()).address()
@@ -348,18 +338,6 @@ public final class LowLatency {
 
     public static void afterPresent(final MemoryStack stack) {
         marker(stack, VendorVk.MARKER_PRESENT_END);
-    }
-
-    private static void signalGpuDone(final VkQueue presentQueue, final long value, final MemoryStack stack) {
-        if (gpuDoneSemaphore == 0L) {
-            return;
-        }
-        VkTimelineSemaphoreSubmitInfo timeline = VkTimelineSemaphoreSubmitInfo.calloc(stack)
-            .sType$Default()
-            .signalSemaphoreValueCount(1)
-            .pSignalSemaphoreValues(stack.longs(value));
-        VkSubmitInfo submit = VkSubmitInfo.calloc(stack).sType$Default().pNext(timeline.address()).pSignalSemaphores(stack.longs(gpuDoneSemaphore));
-        VK12.vkQueueSubmit(presentQueue, submit, 0L);
     }
 
     private static void waitUntilOnScreen(final MemoryStack stack, final long frame) {
