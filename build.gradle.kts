@@ -9,7 +9,7 @@ plugins {
 
 val minecraft = sc.current.version
 
-val modVersion = "0.2.3"
+val modVersion = "0.2.4"
 version = "$modVersion+$minecraft"
 base.archivesName = "polyreflex"
 
