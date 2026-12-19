@@ -1,3 +1,42 @@
-## 0.2.4
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.2.4] - 2026-12-12
+
+### Added
+
 - Added support for Minecraft 26.4
+
+### Fixed
+
 - Fixed a large FPS loss on GPUs without NVIDIA Reflex or AMD Anti-Lag 2 support when VSync is off
+
+## [0.2.3] - 2026-12-06
+
+### Changed
+
+- Raised the minimum supported Polydium version to 1.4.33
+
+### Fixed
+
+- Fixed a crash with Polydium's Vulkan backend on 1.21.11 and 26.1
+
+## [0.2.2] - 2026-12-05
+
+### Changed
+
+- Marked as incompatible with the Reflex Anti-Lag mod, since it has overlapping functionality
+
+## [0.2.1] - 2026-11-16
+
+### Added
+
+- Added 1.21.11 and 26.1.2 support (requires Polydium)
+
+## [0.2.0] - 2026-11-07
