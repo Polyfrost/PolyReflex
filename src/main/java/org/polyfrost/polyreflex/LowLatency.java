@@ -279,7 +279,11 @@ public final class LowLatency {
     }
 
     public static boolean limitsFps() {
+        //? if >=26.1 {
         return (reflex() || antiLag()) && presentedFrameId == frameId;
+        //?} else {
+        /*return (reflex() || antiLag()) && presentedFrameId == frameId - 1;
+        *///?}
     }
 
     public static void renderStart() {
