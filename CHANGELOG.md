@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added support for Minecraft 26.1 and 26.1.1
+
+### Changed
+
+- Raised the minimum Fabric Loader version to 0.19.3, or 0.20.1 on Minecraft 26.4
+- Each build now declares the Minecraft versions it supports, so Fabric Loader shows an error on other versions instead of the game crashing
+
 ## [0.2.4] - 2026-12-12
 
 ### Added

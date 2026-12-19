@@ -1,0 +1,25 @@
+mod.id = "polyreflex"
+mod.name = "PolyReflex"
+mod.version = "0.2.4"
+
+publish.modrinth = "XAsoD2HO"
+publish.curseforge = ""
+
+# deps.polydium is the Modrinth version ID of the Polydium release each node compiles against
+
+["1.21.11"]
+deps.polydium = "tuNaZwsh"
+deps.lwjgl_vulkan = "3.3.3"
+
+["26.1"]
+deps.polydium = "EvRIslR6"
+deps.lwjgl_vulkan = "3.4.1"
+
+["26.2"]
+deps.polydium = "s7Rcwocy"
+
+["26.3"]
+deps.polydium = "vHcm5ulM"
+
+["26.4"]
+deps.polydium = "OjHJAIfr"

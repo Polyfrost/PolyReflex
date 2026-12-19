@@ -1,17 +1,8 @@
 {
   "required": true,
+  "minVersion": "0.8",
   "package": "org.polyfrost.polyreflex.mixin",
-  "compatibilityLevel": "JAVA_21",
-  "client": [
-    //? if < 26.1
-    //"RenderSystemMixin",
-    //? if >= 26.2 {
-    "VulkanBackendMixin",
-    "VulkanGpuSurfaceMixin",
-    "VulkanQueueSubmissionMixin",
-    //?}
-    "MinecraftMixin"
-  ],
+  "compatibilityLevel": "${java}",
   "injectors": {
     "defaultRequire": 1
   }

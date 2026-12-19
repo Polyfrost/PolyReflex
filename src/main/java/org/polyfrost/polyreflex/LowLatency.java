@@ -58,6 +58,8 @@ public final class LowLatency {
     private static long semaphore;
     private static long sleepCount;
     private static volatile long frameId;
+    // only the render thread counts frames, so it publishes each new one through frameId
+    private static long renderFrameId;
     private static volatile Thread presentThread;
     private static long handedFrameId;
     private static long presentedFrameId;
@@ -118,7 +120,7 @@ public final class LowLatency {
         VkPhysicalDevicePresentIdFeaturesKHR presentId = VkPhysicalDevicePresentIdFeaturesKHR.calloc(stack).sType$Default().pNext(presentWait.address());
         long antiLag = VendorVk.antiLagFeatures(stack, presentId.address());
         VK12.vkGetPhysicalDeviceFeatures2(
-            physicalDevice, VkPhysicalDeviceFeatures2.calloc(stack).sType$Default().pNext(supported.contains(VendorVk.AMD_ANTI_LAG) ? antiLag : presentId.address())
+                physicalDevice, VkPhysicalDeviceFeatures2.calloc(stack).sType$Default().pNext(supported.contains(VendorVk.AMD_ANTI_LAG) ? antiLag : presentId.address())
         );
 
         List<String> added = new ArrayList<>();
@@ -171,7 +173,7 @@ public final class LowLatency {
     }
 
     public static void beforeSwapchainCreate(final VkDevice vkDevice, final VkSwapchainCreateInfoKHR info, final MemoryStack stack) {
-        if (vkDevice != device) {
+        if (!vkDevice.equals(device)) {
             nvLowLatency &= VendorVk.loadLowLatency(vkDevice);
             amdAntiLag &= VendorVk.loadAntiLag(vkDevice);
         }
@@ -206,8 +208,8 @@ public final class LowLatency {
         }
         if (first) {
             LOGGER.info(
-                "Latency mode: {}",
-                reflex() ? "NVIDIA Reflex (VK_NV_low_latency2" + (BOOST ? ", boost)" : ")") : antiLag() ? "AMD Anti-Lag 2 (VK_AMD_anti_lag)" : gpuSync() ? "software fallback (" + (vkDevice.getCapabilities().VK_KHR_present_wait ? "VK_KHR_present_wait" : "timeline semaphore") + (vkDevice.getCapabilities().VK_GOOGLE_display_timing ? ", VK_GOOGLE_display_timing)" : ")") : "off"
+                    "Latency mode: {}",
+                    reflex() ? "NVIDIA Reflex (VK_NV_low_latency2" + (BOOST ? ", boost)" : ")") : antiLag() ? "AMD Anti-Lag 2 (VK_AMD_anti_lag)" : gpuSync() ? "software fallback (" + (vkDevice.getCapabilities().VK_KHR_present_wait ? "VK_KHR_present_wait" : "timeline semaphore") + (vkDevice.getCapabilities().VK_GOOGLE_display_timing ? ", VK_GOOGLE_display_timing)" : ")") : "off"
             );
         }
     }
@@ -239,16 +241,16 @@ public final class LowLatency {
                 int result = VendorVk.latencySleep(device, swapchain, semaphore, value, stack);
                 if (result == VK12.VK_SUCCESS) {
                     VK12.vkWaitSemaphores(
-                        device,
-                        VkSemaphoreWaitInfo.calloc(stack).sType$Default().semaphoreCount(1).pSemaphores(stack.longs(semaphore)).pValues(stack.longs(value)),
-                        1_000_000_000L
+                            device,
+                            VkSemaphoreWaitInfo.calloc(stack).sType$Default().semaphoreCount(1).pSemaphores(stack.longs(semaphore)).pValues(stack.longs(value)),
+                            1_000_000_000L
                     );
                 }
-                frameId++;
+                frameId = ++renderFrameId;
                 marker(stack, VendorVk.MARKER_SIMULATION_START);
                 marker(stack, VendorVk.MARKER_INPUT_SAMPLE);
             } else if (antiLag()) {
-                frameId++;
+                frameId = ++renderFrameId;
                 antiLagUpdate(stack, VendorVk.ANTI_LAG_STAGE_INPUT);
             } else if (device != null && swapchain != 0L && gpuSync()) {
                 VKCapabilitiesDevice capabilities = device.getCapabilities();
@@ -263,16 +265,16 @@ public final class LowLatency {
                         KHRPresentWait.vkWaitForPresentKHR(device, swapchain, frameId - 1, 100_000_000L);
                     } else if (semaphore != 0L) {
                         VK12.vkWaitSemaphores(
-                            device,
-                            VkSemaphoreWaitInfo.calloc(stack).sType$Default().semaphoreCount(1).pSemaphores(stack.longs(semaphore)).pValues(stack.longs(frameId - 1)),
-                            100_000_000L
+                                device,
+                                VkSemaphoreWaitInfo.calloc(stack).sType$Default().semaphoreCount(1).pSemaphores(stack.longs(semaphore)).pValues(stack.longs(frameId - 1)),
+                                100_000_000L
                         );
                     }
                 }
                 if (DEBUG && capabilities.VK_GOOGLE_display_timing) {
                     readPresentTimings(stack);
                 }
-                frameId++;
+                frameId = ++renderFrameId;
                 INPUT_TIMES[(int) (frameId & 63)] = System.nanoTime();
             }
         }
@@ -313,7 +315,7 @@ public final class LowLatency {
             marker(stack, VendorVk.MARKER_PRESENT_START);
             if (device.getCapabilities().VK_KHR_present_id) {
                 presentInfo.pNext(
-                    VkPresentIdKHR.calloc(stack).sType$Default().swapchainCount(1).pPresentIds(stack.longs(frameId)).pNext(presentInfo.pNext()).address()
+                        VkPresentIdKHR.calloc(stack).sType$Default().swapchainCount(1).pPresentIds(stack.longs(frameId)).pNext(presentInfo.pNext()).address()
                 );
             }
             return true;
@@ -325,28 +327,28 @@ public final class LowLatency {
             presentPending = true;
             if (device.getCapabilities().VK_KHR_present_id) {
                 presentInfo.pNext(
-                    VkPresentIdKHR.calloc(stack).sType$Default().swapchainCount(1).pPresentIds(stack.longs(frameId)).pNext(presentInfo.pNext()).address()
+                        VkPresentIdKHR.calloc(stack).sType$Default().swapchainCount(1).pPresentIds(stack.longs(frameId)).pNext(presentInfo.pNext()).address()
                 );
             }
             if (!vsync && !device.getCapabilities().VK_KHR_present_wait && semaphore != 0L) {
                 // an empty batch signals once all work submitted before it, this frame included, has finished
                 VK12.vkQueueSubmit(
-                    presentQueue,
-                    VkSubmitInfo.calloc(stack)
-                        .sType$Default()
-                        .pNext(VkTimelineSemaphoreSubmitInfo.calloc(stack).sType$Default().pSignalSemaphoreValues(stack.longs(frameId)))
-                        .pSignalSemaphores(stack.longs(semaphore)),
-                    VK12.VK_NULL_HANDLE
+                        presentQueue,
+                        VkSubmitInfo.calloc(stack)
+                                .sType$Default()
+                                .pNext(VkTimelineSemaphoreSubmitInfo.calloc(stack).sType$Default().pSignalSemaphoreValues(stack.longs(frameId)))
+                                .pSignalSemaphores(stack.longs(semaphore)),
+                        VK12.VK_NULL_HANDLE
                 );
             }
             if (device.getCapabilities().VK_GOOGLE_display_timing) {
                 presentInfo.pNext(
-                    VkPresentTimesInfoGOOGLE.calloc(stack)
-                        .sType$Default()
-                        .swapchainCount(1)
-                        .pTimes(VkPresentTimeGOOGLE.calloc(1, stack).presentID((int) frameId))
-                        .pNext(presentInfo.pNext())
-                        .address()
+                        VkPresentTimesInfoGOOGLE.calloc(stack)
+                                .sType$Default()
+                                .swapchainCount(1)
+                                .pTimes(VkPresentTimeGOOGLE.calloc(1, stack).presentID((int) frameId))
+                                .pNext(presentInfo.pNext())
+                                .address()
                 );
             }
         }
@@ -410,7 +412,7 @@ public final class LowLatency {
             }
             for (int i = 0; i < count.get(0); i++) {
                 VkPastPresentationTimingGOOGLE timing = timings.get(i);
-                onScreenFrameId = Math.max(onScreenFrameId, frameId - (int) ((int) frameId - timing.presentID()));
+                onScreenFrameId = Math.max(onScreenFrameId, frameId - ((int) frameId - timing.presentID()));
                 long latency = timing.actualPresentTime() - INPUT_TIMES[timing.presentID() & 63];
                 if (latency > 0L) {
                     windowMargin += timing.presentMargin();
@@ -427,8 +429,8 @@ public final class LowLatency {
         long now = System.nanoTime();
         if (DEBUG && now - statSince > 2_000_000_000L && statFrames > 0) {
             LOGGER.info(
-                "{} fps, input to screen {} ms, submit to screen {} ms, {} queued frames",
-                statFrames * 1_000_000_000L / (now - statSince), statLatency / statFrames / 1e6, statMargin / statFrames / 1e6, queuedFrames
+                    "{} fps, input to screen {} ms, submit to screen {} ms, {} queued frames",
+                    statFrames * 1_000_000_000L / (now - statSince), statLatency / 1e6 / statFrames, statMargin / 1e6 / statFrames, queuedFrames
             );
             statSince = now;
             statLatency = statMargin = statFrames = 0;

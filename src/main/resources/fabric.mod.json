@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "polyreflex",
-  "version": "${version}",
+  "version": "${mod_version}",
   "name": "PolyReflex",
   "description": "Driver-level NVIDIA Reflex / AMD Anti-Lag 2 input latency reduction implementation for Minecraft Vulkan (26.2+, or 1.21.11/26.1 with Polydium)",
   "contact": {
@@ -13,13 +13,19 @@
   "entrypoints": {
     "polydium-vulkan": ["org.polyfrost.polyreflex.PolydiumHooks"]
   },
-  "depends": "${deps}",
-  "breaks": "${breaks}",
   "custom": {
     "modmenu": {
       "links": {
         "modmenu.discord": "https://discord.gg/polyfrost"
       }
     }
+  },
+  "depends": {
+    "fabricloader": ">=${loader_version}",
+    "minecraft": "${minecraft_version_range}"
+  },
+  "breaks": {
+    "reflex": "*",
+    "polydium": "<1.4.33"
   }
 }
