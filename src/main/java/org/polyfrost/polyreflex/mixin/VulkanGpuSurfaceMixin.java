@@ -20,18 +20,18 @@ import com.mojang.renderpearl.backend.vulkan.VulkanGpuSurface;
 @Mixin(VulkanGpuSurface.class)
 public class VulkanGpuSurfaceMixin {
     @WrapOperation(
-        method = "configure",
-        at = @At(
-            value = "INVOKE",
-            target = "Lorg/lwjgl/vulkan/KHRSwapchain;vkCreateSwapchainKHR(Lorg/lwjgl/vulkan/VkDevice;Lorg/lwjgl/vulkan/VkSwapchainCreateInfoKHR;Lorg/lwjgl/vulkan/VkAllocationCallbacks;Ljava/nio/LongBuffer;)I"
-        )
+            method = "configure",
+            at = @At(
+                    value = "INVOKE",
+                    target = "Lorg/lwjgl/vulkan/KHRSwapchain;vkCreateSwapchainKHR(Lorg/lwjgl/vulkan/VkDevice;Lorg/lwjgl/vulkan/VkSwapchainCreateInfoKHR;Lorg/lwjgl/vulkan/VkAllocationCallbacks;Ljava/nio/LongBuffer;)I"
+            )
     )
     private int polyreflex$createSwapchain(
-        final VkDevice device,
-        final VkSwapchainCreateInfoKHR info,
-        final VkAllocationCallbacks allocator,
-        final LongBuffer swapchainPtr,
-        final Operation<Integer> original
+            final VkDevice device,
+            final VkSwapchainCreateInfoKHR info,
+            final VkAllocationCallbacks allocator,
+            final LongBuffer swapchainPtr,
+            final Operation<Integer> original
     ) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             LowLatency.beforeSwapchainCreate(device, info, stack);
@@ -49,13 +49,13 @@ public class VulkanGpuSurfaceMixin {
     }
 
     @WrapOperation(
-        method = "present",
-        at = @At(
-            value = "INVOKE",
-            target = "Lorg/lwjgl/vulkan/KHRSwapchain;vkQueuePresentKHR(Lorg/lwjgl/vulkan/VkQueue;Lorg/lwjgl/vulkan/VkPresentInfoKHR;)I"
-        )
+            method = "present",
+            at = @At(
+                    value = "INVOKE",
+                    target = "Lorg/lwjgl/vulkan/KHRSwapchain;vkQueuePresentKHR(Lorg/lwjgl/vulkan/VkQueue;Lorg/lwjgl/vulkan/VkPresentInfoKHR;)I"
+            )
     )
-    private int polyreflex$present(final VkQueue queue, final VkPresentInfoKHR presentInfo, final Operation<Integer> original) {
+    private int polyreflex$inline$present(final VkQueue queue, final VkPresentInfoKHR presentInfo, final Operation<Integer> original) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             boolean reflexFrame = LowLatency.beforePresent(queue, presentInfo, stack);
             int result = original.call(queue, presentInfo);
