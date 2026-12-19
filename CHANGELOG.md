@@ -49,3 +49,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added 1.21.11 and 26.1.2 support (requires Polydium)
 
 ## [0.2.0] - 2026-11-07
+
+### Added
+
+- Added NVIDIA Reflex and AMD Anti-Lag 2 input latency reduction for Minecraft's Vulkan backend on 26.2 and 26.3
+- Added a software fallback that reduces input latency on GPUs without NVIDIA Reflex or AMD Anti-Lag 2
+- Added frame rate limiting through NVIDIA Reflex or AMD Anti-Lag 2 in place of the game's own limiter
