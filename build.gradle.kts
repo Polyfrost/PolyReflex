@@ -1,5 +1,6 @@
 plugins {
     id("org.polyfrost.mod")
+    kotlin("jvm")
 }
 
 // Polydium provides the Vulkan backend before 26.2
@@ -13,7 +14,7 @@ polyfrost {
     if (needsPolydium) {
         modJson { onlyOn("fabric") { depends("polydium", ">=1.4.33") } }
         publishing { modrinth { requires("polydium") } }
-        // Fabric Loader refuses to boot the test without Polydium, which in turn needs Fabric API, Fabric Language Kotlin and OneConfig
+        // Fabric Loader refuses to boot the test without Polydium, which in turn needs Fabric API and OneConfig
         tests { mixinTest = false }
     }
 }
