@@ -5,10 +5,6 @@ plugins {
 
 stonecutter active "26.4-fabric" /* [SC] DO NOT EDIT */
 
-polyfrost {
-    format { ratchetFrom = "origin/main" }
-}
-
 stonecutter parameters {
     replacements {
         string(eval(current.version, ">= 26.3")) {
