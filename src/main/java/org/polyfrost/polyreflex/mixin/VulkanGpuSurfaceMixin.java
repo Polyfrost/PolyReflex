@@ -10,6 +10,7 @@ import org.lwjgl.vulkan.VkDevice;
 import org.lwjgl.vulkan.VkPresentInfoKHR;
 import org.lwjgl.vulkan.VkQueue;
 import org.lwjgl.vulkan.VkSwapchainCreateInfoKHR;
+import org.jspecify.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -29,7 +30,7 @@ public class VulkanGpuSurfaceMixin {
     private int polyreflex$createSwapchain(
             final VkDevice device,
             final VkSwapchainCreateInfoKHR info,
-            final VkAllocationCallbacks allocator,
+            final @Nullable VkAllocationCallbacks allocator,
             final LongBuffer swapchainPtr,
             final Operation<Integer> original
     ) {

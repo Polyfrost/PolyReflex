@@ -9,6 +9,7 @@ import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VkAllocationCallbacks;
 import org.lwjgl.vulkan.VkDeviceCreateInfo;
 import org.lwjgl.vulkan.VkPhysicalDevice;
+import org.jspecify.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.polyfrost.polyreflex.LowLatency;
@@ -29,7 +30,7 @@ public class VulkanBackendMixin {
     private static int polyreflex$createDevice(
             final VkPhysicalDevice physicalDevice,
             final VkDeviceCreateInfo info,
-            final VkAllocationCallbacks allocator,
+            final @Nullable VkAllocationCallbacks allocator,
             final PointerBuffer devicePtr,
             final Operation<Integer> original
     ) {
