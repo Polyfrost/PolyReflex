@@ -11,6 +11,8 @@ val polydiumLocal = providers.gradleProperty("deps.polydium_local").orNull
 
 polyfrost {
     fabricApi = false
+    // released versions have no v prefix on Modrinth
+    publishing { versionNumber = "{version}" }
     if (needsPolydium) {
         modJson { onlyOn("fabric") { depends("polydium", ">=1.4.33") } }
         publishing { modrinth { requires("polydium") } }
