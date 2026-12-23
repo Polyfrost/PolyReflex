@@ -4,6 +4,7 @@ mod.version = "0.2.4"
 
 publish.modrinth = "XAsoD2HO"
 publish.curseforge = ""
+publish.github = "Polyfrost/PolyReflex"
 
 # deps.polydium is the Modrinth version ID of the Polydium release each node compiles against
 
