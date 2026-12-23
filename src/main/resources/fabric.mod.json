@@ -8,6 +8,7 @@
     "sources": "https://github.com/Polyfrost/PolyReflex",
     "issues": "https://github.com/Polyfrost/PolyReflex/issues"
   },
+  "license": "GPL-3.0-only",
   "environment": "client",
   "mixins": ["polyreflex.mixins.json"],
   "entrypoints": {
