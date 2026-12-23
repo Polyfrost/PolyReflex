@@ -169,7 +169,7 @@ object LowLatency {
 
     @JvmStatic
     fun beforeSwapchainCreate(vkDevice: VkDevice, info: VkSwapchainCreateInfoKHR, stack: MemoryStack) {
-        if (vkDevice != device) {
+        if (vkDevice !== device) {
             nvLowLatency = nvLowLatency and VendorVk.loadLowLatency(vkDevice)
             amdAntiLag = amdAntiLag and VendorVk.loadAntiLag(vkDevice)
         }
