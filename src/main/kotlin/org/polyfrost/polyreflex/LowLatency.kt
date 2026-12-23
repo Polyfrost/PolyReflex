@@ -55,9 +55,6 @@ object LowLatency {
     @Volatile
     private var frameId = 0L
 
-    // only the render thread counts frames, so it publishes each new one through frameId
-    private var renderFrameId = 0L
-
     @Volatile
     private var presentThread: Thread? = null
     private var handedFrameId = 0L
@@ -259,11 +256,11 @@ object LowLatency {
                         1_000_000_000L,
                     )
                 }
-                frameId = ++renderFrameId
+                frameId++
                 marker(device, stack, VendorVk.MARKER_SIMULATION_START)
                 marker(device, stack, VendorVk.MARKER_INPUT_SAMPLE)
             } else if (antiLag()) {
-                frameId = ++renderFrameId
+                frameId++
                 antiLagUpdate(device, stack, VendorVk.ANTI_LAG_STAGE_INPUT)
             } else if (swapchain != 0L && gpuSync()) {
                 val capabilities = device.capabilities
@@ -287,7 +284,7 @@ object LowLatency {
                 if (DEBUG && capabilities.VK_GOOGLE_display_timing) {
                     readPresentTimings(device, stack)
                 }
-                frameId = ++renderFrameId
+                frameId++
                 INPUT_TIMES[(frameId and 63).toInt()] = System.nanoTime()
             }
         } finally {
