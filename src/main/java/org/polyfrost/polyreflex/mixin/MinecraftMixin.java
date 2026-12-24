@@ -17,12 +17,12 @@ public abstract class MinecraftMixin {
 
     //? if >=26.1 {
     @Inject(
-        method = "run",
-        //? if >=26.3 {
-        at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/systems/RenderSystem;pollEvents(Lcom/mojang/blaze3d/platform/SDLEventHandler;)V")
-        //?} else {
-        /*at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/systems/RenderSystem;pollEvents()V")
-        *///?}
+            method = "run",
+            //? if >=26.3 {
+            at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/systems/RenderSystem;pollEvents(Lcom/mojang/blaze3d/platform/SDLEventHandler;)V")
+            //?} else {
+            /*at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/systems/RenderSystem;pollEvents()V")
+            *///?}
     )
     private void polyreflex$frameStart(final CallbackInfo ci) {
         LowLatency.frameStart(this.getFramerateLimitTracker().getFramerateLimit());
@@ -30,16 +30,16 @@ public abstract class MinecraftMixin {
     //?}
 
     @Inject(
-        //? if >=26.1 {
-        method = "renderFrame",
-        //?} else {
-        /*method = "runTick",
-        *///?}
-        //? if >=26.3 {
-        at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/GameRenderer;render()V")
-        //?} else {
-        /*at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/GameRenderer;render(Lnet/minecraft/client/DeltaTracker;Z)V")
-        *///?}
+            //? if >=26.1 {
+            method = "renderFrame",
+            //?} else {
+            /*method = "runTick",
+            *///?}
+            //? if >=26.3 {
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/GameRenderer;render()V")
+            //?} else {
+            /*at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/GameRenderer;render(Lnet/minecraft/client/DeltaTracker;Z)V")
+            *///?}
     )
     private void polyreflex$renderStart(final CallbackInfo ci) {
         LowLatency.renderStart();
