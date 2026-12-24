@@ -62,6 +62,7 @@ public final class LowLatency {
     private static long handedFrameId;
     private static long presentedFrameId;
     private static int fpsLimit;
+    private static boolean sleepModeApplied;
     private static boolean presentPending;
     private static final long[] INPUT_TIMES = new long[64];
     private static long onScreenFrameId;
@@ -221,7 +222,8 @@ public final class LowLatency {
 
     private static void applySleepMode(final MemoryStack stack) {
         int result = VendorVk.setLatencySleepMode(device, swapchain, BOOST, fpsLimit > 0 ? 1_000_000 / fpsLimit : 0, stack);
-        if (result != VK12.VK_SUCCESS) {
+        sleepModeApplied = result == VK12.VK_SUCCESS;
+        if (!sleepModeApplied) {
             LOGGER.warn("vkSetLatencySleepModeNV failed ({})", result);
         }
     }
@@ -279,7 +281,11 @@ public final class LowLatency {
     }
 
     public static boolean limitsFps() {
-        return (reflex() || antiLag()) && presentedFrameId == frameId;
+        //? if >=26.1 {
+        return (reflex() ? sleepModeApplied : antiLag()) && presentedFrameId == frameId;
+        //?} else {
+        /*return (reflex() ? sleepModeApplied : antiLag()) && presentedFrameId == frameId - 1;
+        *///?}
     }
 
     public static void renderStart() {
