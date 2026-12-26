@@ -93,7 +93,7 @@ object LowLatency {
     }
 
     @JvmStatic
-    fun allowsDeferredAcquire(): Boolean = (reflex() || antiLag()) && fpsLimit == 0
+    fun allowsDeferredAcquire(): Boolean = !ENABLED || (reflex() || antiLag()) && fpsLimit == 0
 
     @JvmStatic
     fun addDeviceExtensions(physicalDevice: VkPhysicalDevice, info: VkDeviceCreateInfo, stack: MemoryStack) {

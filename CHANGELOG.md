@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Raised the minimum Fabric Loader version to 0.19.5, or 0.20.1 on Minecraft 26.4
 - Each build now declares the Minecraft versions it supports, so Fabric Loader shows an error on other versions instead of the game crashing
 
+### Fixed
+
+- Fixed Polydium's present thread staying off when PolyReflex is turned off with `-Dpolyreflex.off=true`
+
 ## [0.2.4] - 2026-12-12
 
 ### Added
