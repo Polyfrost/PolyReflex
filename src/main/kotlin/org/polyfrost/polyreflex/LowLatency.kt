@@ -235,11 +235,18 @@ object LowLatency {
         }
     }
 
+    private val keyframeExportActive by lazy {
+        runCatching {
+            Class.forName("org.polyfrost.keyframe.export.Export").getMethod("getActive")
+        }.getOrNull()
+    }
+
     @JvmStatic
     fun frameStart(vanillaFpsLimit: Int) {
+        val exporting = keyframeExportActive?.invoke(null) == true
         val stack = MemoryStack.stackPush()
         try {
-            val limit = if (vanillaFpsLimit > 0 && vanillaFpsLimit < UNLIMITED_FPS) vanillaFpsLimit else 0
+            val limit = if (!exporting && vanillaFpsLimit > 0 && vanillaFpsLimit < UNLIMITED_FPS) vanillaFpsLimit else 0
             val limitChanged = limit != fpsLimit
             fpsLimit = limit
             val device = device ?: return
@@ -247,14 +254,17 @@ object LowLatency {
                 if (limitChanged) {
                     applySleepMode(device, stack)
                 }
-                val value = ++sleepCount
-                val result = VendorVk.latencySleep(device, swapchain, semaphore, value, stack)
-                if (result == VK12.VK_SUCCESS) {
-                    VK12.vkWaitSemaphores(
-                        device,
-                        VkSemaphoreWaitInfo.calloc(stack).`sType$Default`().semaphoreCount(1).pSemaphores(stack.longs(semaphore)).pValues(stack.longs(value)),
-                        1_000_000_000L,
-                    )
+                // Offline exports advance the replay independently of display pacing.
+                if (!exporting) {
+                    val value = ++sleepCount
+                    val result = VendorVk.latencySleep(device, swapchain, semaphore, value, stack)
+                    if (result == VK12.VK_SUCCESS) {
+                        VK12.vkWaitSemaphores(
+                            device,
+                            VkSemaphoreWaitInfo.calloc(stack).`sType$Default`().semaphoreCount(1).pSemaphores(stack.longs(semaphore)).pValues(stack.longs(value)),
+                            1_000_000_000L,
+                        )
+                    }
                 }
                 frameId++
                 marker(device, stack, VendorVk.MARKER_SIMULATION_START)
