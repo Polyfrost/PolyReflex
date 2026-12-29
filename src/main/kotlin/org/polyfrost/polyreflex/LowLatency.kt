@@ -254,7 +254,6 @@ object LowLatency {
                 if (limitChanged) {
                     applySleepMode(device, stack)
                 }
-                // Offline exports advance the replay independently of display pacing.
                 if (!exporting) {
                     val value = ++sleepCount
                     val result = VendorVk.latencySleep(device, swapchain, semaphore, value, stack)
