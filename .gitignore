@@ -3,3 +3,4 @@ build/
 run/
 versions/*/build/
 versions/*/run/
+versions/*/logs/
