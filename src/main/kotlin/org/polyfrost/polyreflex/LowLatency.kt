@@ -61,6 +61,7 @@ object LowLatency {
     private var presentedFrameId = 0L
     private var fpsLimit = 0
     private var sleepModeApplied = false
+    private var driverPaced = false
     private var presentPending = false
     private val INPUT_TIMES = LongArray(64)
     private var onScreenFrameId = 0L
@@ -251,7 +252,8 @@ object LowLatency {
                 }
                 val value = ++sleepCount
                 val result = VendorVk.latencySleep(device, swapchain, semaphore, value, stack)
-                if (result == VK12.VK_SUCCESS) {
+                driverPaced = result == VK12.VK_SUCCESS
+                if (driverPaced) {
                     VK12.vkWaitSemaphores(
                         device,
                         VkSemaphoreWaitInfo.calloc(stack).`sType$Default`().semaphoreCount(1).pSemaphores(stack.longs(semaphore)).pValues(stack.longs(value)),
@@ -264,6 +266,7 @@ object LowLatency {
             } else if (antiLag()) {
                 frameId++
                 antiLagUpdate(device, stack, VendorVk.ANTI_LAG_STAGE_INPUT)
+                driverPaced = true
             } else if (swapchain != 0L && gpuSync()) {
                 val capabilities = device.capabilities
                 if (presentPending) {
@@ -301,7 +304,9 @@ object LowLatency {
         //?} else {
         /*val renderedFrameId = frameId - 1
         *///?}
-        return (if (reflex()) sleepModeApplied else antiLag()) && presentedFrameId == renderedFrameId
+        val paced = driverPaced
+        driverPaced = false
+        return paced && (if (reflex()) sleepModeApplied else antiLag()) && presentedFrameId == renderedFrameId
     }
 
     @JvmStatic
