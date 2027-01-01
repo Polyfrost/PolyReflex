@@ -60,6 +60,7 @@ object LowLatency {
     private var handedFrameId = 0L
     private var presentedFrameId = 0L
     private var fpsLimit = 0
+    private var sleepModeApplied = false
     private var presentPending = false
     private val INPUT_TIMES = LongArray(64)
     private var onScreenFrameId = 0L
@@ -230,7 +231,8 @@ object LowLatency {
     @JvmStatic
     private fun applySleepMode(device: VkDevice, stack: MemoryStack) {
         val result = VendorVk.setLatencySleepMode(device, swapchain, BOOST, if (fpsLimit > 0) 1_000_000 / fpsLimit else 0, stack)
-        if (result != VK12.VK_SUCCESS) {
+        sleepModeApplied = result == VK12.VK_SUCCESS
+        if (!sleepModeApplied) {
             LOGGER.warn("vkSetLatencySleepModeNV failed ({})", result)
         }
     }
@@ -293,7 +295,14 @@ object LowLatency {
     }
 
     @JvmStatic
-    fun limitsFps(): Boolean = (reflex() || antiLag()) && presentedFrameId == frameId
+    fun limitsFps(): Boolean {
+        //? if >=26.1 {
+        val renderedFrameId = frameId
+        //?} else {
+        /*val renderedFrameId = frameId - 1
+        *///?}
+        return (if (reflex()) sleepModeApplied else antiLag()) && presentedFrameId == renderedFrameId
+    }
 
     @JvmStatic
     fun renderStart() {

@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Fixed Polydium's present thread staying off when PolyReflex is turned off with `-Dpolyreflex.off=true`
+- Fixed Minecraft's FPS limiter running on top of the NVIDIA Reflex or AMD Anti-Lag 2 limit on Minecraft 1.21.11
+- Fixed the FPS limit not applying when the NVIDIA driver rejects the Reflex settings
 
 ## [0.2.4] - 2026-12-12
 
